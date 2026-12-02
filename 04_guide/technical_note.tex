@@ -1,0 +1,154 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\title{Technical note\\
+Rich price-to-earnings into bonds,\\
+and a held SPY repurchase}
+\author{Quantitative research}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Two decisions are in the same book. A lagged price-to-earnings ratio above the training level where 21-session declines clustered cuts the SPY weight and parks the proceeds in Treasuries. SPY is bought back only on a close where VIX rose, and only if the five-day decline is not a free-fall. Once that overweight is on, it is held while the probability that the trailing mean SPY return is positive stays above a cutoff learned on the same training window. The weight that earns day \(t\) uses information through the close of \(t-1\). On the walk-forward from 22 December 2009 to 30 November 2026 the repurchase and the hold raise compound return against the valuation-only book and still trail the static 60/40 on CAGR and on Sharpe.
+\end{abstract}
+
+\section{Formulation}
+\label{sec:math}
+
+\subsection{Assets}
+
+\[
+\mathcal{A} = \{\mathrm{SPY},\mathrm{TLT},\mathrm{IEF},\mathrm{PKW}\},
+\qquad
+\text{signals } \{\mathrm{VIX},\mathrm{VIX3M}\}.
+\]
+Prices are dividend- and split-adjusted closes. A date enters only when all six series exist. Nothing is filled forward or backward. The calm book starts from
+\[
+w^{\mathrm{base}} = (0.60,\ 0.20,\ 0.20,\ 0).
+\]
+
+\subsection{Overheating: the training fall point}
+
+The overheating variable is the price-to-earnings ratio, not the dollar level of earnings. Let \(P_{m}/E_{m}\) be Shiller's trailing price over trailing earnings for month \(m\). It is usable from the start of month \(m+1\). On session \(t\) inside that later month
+\[
+\pi_{t} = \frac{P_{m}}{E_{m}}\cdot\frac{S_{t}}{S_{a}},
+\]
+with \(S_{a}\) the last SPY close strictly before the print becomes usable. Earnings stay at the last published number. Only price updates the ratio. There is no back-fill. After the last print in the file, June 2023, the same rule continues through 30 November 2026.
+
+On each training window the label of date \(t\) is the compound SPY return over the next 21 sessions. The last 21 training dates are dropped, so a fall label never uses a return from the test block. A fall is a forward return of \(-5\) percent or worse. The rich line \(h\) is the candidate quantile, from 0.40 to 0.90, with the largest gap in fall rates above the cutoff minus below it, and at least 40 dates on each side. The low line \(\ell\) is the training median when that median is below \(h\). Both numbers are frozen for the test block.
+\[
+\theta_{t} = \mathrm{clip}\!\left(\frac{\pi_{t}-\ell}{h-\ell},\ 0,\ 1\right),
+\qquad
+e^{\mathrm{calm}}_{t} = 0.60 - (0.60 - f)\,\theta_{t}.
+\]
+The floor \(f\) is one of \(0.20\), \(0.30\), \(0.40\) and \(0.50\), chosen jointly with the momentum parameters below by training Sharpe, then frozen. The residual \(1 - e^{\mathrm{calm}}\) is split equally between TLT and IEF. A missing ratio, or \(h \le \ell\), sets \(\theta = 0\) and leaves the 60/40.
+
+\subsection{The drop, and how long the overweight is kept}
+
+The VIX level is the highest confirmed band. The bands are fixed.
+
+\begin{center}
+\begin{tabular}{lccr}
+\toprule
+Level & VIX at least & VIX / VIX3M above & Equity target \\
+\midrule
+1 & 20 & 0.98 & 0.60 \\
+2 & 25 & 1.00 & 0.75 \\
+3 & 32 & 1.05 & 0.85 \\
+4 & 40 & 1.05 & 0.95 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A new level is opened only on a close where VIX rose. A five-day SPY return at or below \(-10\%\) forces the level to 0 even on that rising close. A five-day return at or below \(-6\%\) caps a new level at 1 and also caps a level that is already open. After the entry, the overweight is a state. It stays open on later closes, including closes where VIX fell, while the swing probability remains at or above its cutoff.
+
+That probability uses only the last \(L\) SPY closes through today. With \(r\) the daily simple return, \(\bar r\) its mean and \(s\) its sample standard deviation,
+\[
+P_{t} = \Phi\!\left(\frac{\bar r_{t}}{s_{t}/\sqrt{L}}\right).
+\]
+\(L\) is 10, 21 or 63 sessions and the cutoff is 0.50 or 0.60. The pair is the training-Sharpe winner on that grid, together with the floor, and both are frozen on the test. A missing window does not keep the state on. When \(P_{t}\) is at or above the cutoff, the valuation tilt is not allowed to take SPY below 60 percent, so a rich multiple does not sell the swing that is still in progress. When \(P_{t}\) falls through the cutoff, the state returns to the valuation book. The executed weight is then
+\[
+w^{\mathrm{SPY}}_{t} = \max\!\left(e^{\mathrm{calm}}_{t},\; e^{\mathrm{stress}}(\mathrm{level}_{t})\right),
+\]
+and TLT and IEF share \(1 - w^{\mathrm{SPY}}\). PKW stays at zero.
+
+The executed book on day \(t\) is this weight computed at the close of \(t-1\). A rise in VIX on day \(t\) can buy SPY for the return \(R_{t+1}\). The momentum probability known at the close of \(t\) decides whether that overweight is still held for \(R_{t+1}\).
+
+\section{Out-of-sample record}
+\label{sec:record}
+
+The walk-forward uses 756 training sessions and a 252-session test. The first out-of-sample day is 22 December 2009, so 2008 is inside the first training block and is not a live test. Wealth is restarted at 1. The valuation-only book freezes the same rich line and the same floor and does not buy or hold on VIX. Sharpe uses a zero risk-free rate. CVaR 99 percent is the historical shortfall of daily simple returns. Costs are one-way spreads that widen with the previous close of VIX. Training Sharpe scores the same window that supplied the fall labels, so it is an in-sample number and is not the result below.
+
+\begin{table}[ht]
+\centering
+\caption{Walk-forward performance, 22 December 2009 to 30 November 2026, net of costs.}
+\label{tab:perf}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Book & CAGR & Vol & Sharpe & Sortino & Max DD & CVaR 99\% & Calmar \\
+\midrule
+Integrated & 8.11\% & 9.53\% & 0.87 & 1.23 & $-27.44\%$ & $-2.41\%$ & 0.30 \\
+Valuation only & 6.08\% & 8.56\% & 0.73 & 1.06 & $-26.66\%$ & $-1.82\%$ & 0.23 \\
+Static 60/40 & 9.78\% & 9.96\% & 0.99 & 1.41 & $-24.09\%$ & $-2.48\%$ & 0.41 \\
+SPY & 13.76\% & 17.11\% & 0.84 & 1.18 & $-33.72\%$ & $-4.40\%$ & 0.41 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every fold froze the floor at 20 percent. Thirteen folds froze \(L = 21\) and a cutoff of 0.60. Four folds froze \(L = 63\) and a cutoff of 0.50. SPY sat above 60 percent on 123 of the 4,260 out-of-sample sessions, across 69 spells. The median spell lasted one session and the longest lasted ten. The maximum SPY weight was 95 percent, and PKW was zero throughout. The mean SPY weight was 50.8 percent. The repurchase and the hold added about 2.0 points of CAGR against the valuation-only book. Both books still trail the static 60/40 on CAGR, on Sharpe and on maximum drawdown.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{../02_output/equity_curves.png}
+\caption{Out-of-sample wealth. Shading marks sessions on which the integrated book held more than 60 percent equity.}
+\label{fig:equity}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{../02_output/drawdowns.png}
+\caption{Drawdown from the running peak of each out-of-sample wealth path.}
+\label{fig:dd}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{../02_output/weights.png}
+\caption{Executed weights of the integrated book. The dashed line is the 60 percent line. SPY crosses it after a rise in VIX and can stay there while the swing probability remains above the frozen cutoff.}
+\label{fig:weights}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{../02_output/valuation_policy.png}
+\caption{Lagged price-to-earnings ratio and the bond weight. The bond sleeve rises as the ratio passes the frozen rich line and is sold down when the SPY repurchase is open.}
+\label{fig:pe}
+\end{figure}
+
+\subsection{Two windows}
+
+From 15 February to 30 April 2020 the valuation-only book gained 14.4 percent. The integrated book gained 2.3 percent. The static 60/40 lost 2.5 percent and SPY lost 13.5 percent. The sessions that bought or held SPY gave back most of the bond gain and still finished ahead of the 60/40 in that window.
+
+In calendar 2022 the integrated book lost 24.6 percent, the valuation book 21.5 percent, the 60/40 19.7 percent and SPY 18.2 percent. Stocks and Treasuries fell together, and the extra SPY from the rising-VIX sessions deepened the loss.
+
+\section{Where the rule fails}
+\label{sec:failure}
+
+The amplitude the training Sharpe selected is short. With a 21-session window and a 0.60 probability, the overweight is released as soon as the trailing mean is no longer clearly positive. Out of sample that release arrives after a median of one session. The state can last ten sessions, and in this sample it usually does not. The rebound is usually finished, as far as the book is concerned, by the time the probability falls through the cutoff.
+
+The same training score picks the 20 percent floor on every fold. The rich line itself is a weak separator later in the sample: the gap in 21-session fall rates is about 0.12 on the first folds and about 0.02 on the last. A line near a price-to-earnings ratio of 20, paired with a 20 percent floor, leaves the book underweight equity for long stretches of a rising market. That is the larger cost against the static 60/40. The fall labels and the parameter score share one training window, so the training Sharpe is optimistic for the defensive choice.
+
+The first test day is 22 December 2009. The 2008 decline is inside the first training block. From July 2023 the earnings number no longer updates, so the ratio is a stale earnings print scaled by price. The decision is close to close and does not see the weekend gap.
+
+\section{Who the book is for}
+\label{sec:profile}
+
+The book is a GTAA overlay for a holder of a 60/40 who will accept more Treasuries when the lagged multiple is above the training fall point, and who wants an overweight in SPY to stay on only while the trailing-return probability stays above a frozen cutoff. It is not a tail hedge. The stress state buys SPY. In this sample that purchase and the hold added compound return against the valuation tilt and did not beat the static 60/40. The spread model is linear in VIX, and the close-to-close fill misses the open.
+
+\end{document}

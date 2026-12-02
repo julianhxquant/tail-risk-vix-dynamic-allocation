@@ -1,0 +1,16 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+venv/
+00_data/*.parquet
+00_data/*.csv
+00_data/*.json
+00_data/*.xls
+03_temp/*
+!03_temp/.gitkeep
+04_guide/*.aux
+04_guide/*.log
+04_guide/*.out
+04_guide/*.toc
+04_guide/*.synctex.gz
